@@ -1,0 +1,35 @@
+{
+  "expo": {
+    "name": "Tsukuru",
+    "slug": "tsukuru",
+    "version": "0.0.1",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "scheme": "tsukuru",
+    "userInterfaceStyle": "light",
+    "primaryColor": "#e2452f",
+    "locales": {
+      "ja": { "CFBundleDisplayName": "Tsukuru" }
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.tsukuru.app"
+    },
+    "android": {
+      "package": "com.tsukuru.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "extra": {
+      "apiBaseUrl": "http://localhost:8787"
+    }
+  }
+}

@@ -1,3 +1,6 @@
 packages:
   - "apps/*"
   - "packages/*"
+  # mobile (Expo) は Metro と pnpm シンボリックリンクの相性問題を避けるため、
+  # ワークスペース外の自己完結アプリとして管理する（API とは HTTP で連携）。
+  - "!apps/mobile"

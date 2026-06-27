@@ -21,7 +21,8 @@
 tsukuru/
 ├── apps/
 │   ├── web/      # React + Vite + TS，日语原生聊天界面 + 预览
-│   └── api/      # Fastify + TS，/generate 调用 Claude，Prisma 持久化
+│   ├── api/      # Fastify + TS，/generate 调用 Claude，Prisma 持久化
+│   └── mobile/   # Expo (React Native) iOS/Android 版（自含，非 workspace）
 ├── packages/
 │   └── db/       # Prisma schema（User / Project / Generation）
 └── docker-compose.yml  # 本地 PostgreSQL
@@ -61,7 +62,28 @@ pnpm dev
 - 前端：http://localhost:5173
 - 后端：http://localhost:8787 （健康检查 `GET /health`）
 
-### Prisma 引擎说明（重要）
+## iOS / Android 版（apps/mobile，Expo）
+
+Expo (React Native) 应用，复用同一个后端 `/generate`，生成的应用用 WebView 预览。
+**需在 Mac 上运行真机/模拟器**（本仓库其余部分可在任意平台跑）。
+
+```bash
+cd apps/mobile
+npm install
+
+# 先确保后端在跑（在仓库根目录另开一个终端）：
+#   pnpm db:up && pnpm db:setup && pnpm dev   # 或 TSUKURU_DEMO=1 只跑 api
+
+npx expo start
+# → 用 iPhone 的 Expo Go 扫码（真机），或按 i 启动 iOS 模拟器（需 Xcode）
+```
+
+- **真机连接**：手机与电脑同一局域网即可。`src/api.ts` 会自动从 Metro 的主机 IP 推导出 API 地址（端口 8787），无需手改。
+- **生产/独立构建**：`npx eas build -p ios`（EAS）或用 Xcode 打开生成的原生工程。
+- **配置**：`app.json` 的 `extra.apiBaseUrl` 设为正式服务器地址即可指向生产后端。
+- 校验：`npm run typecheck`、`npx expo export --platform ios`（无需模拟器即可验证打包）。
+
+## Prisma 引擎说明（重要）
 
 本仓库的执行环境出站流量走代理，Prisma 自带的引擎下载器（undici）在代理下会 `ECONNRESET`。
 因此 `pnpm db:engines` 改用 **curl** 下载引擎二进制到 `packages/db/engines/`（已 gitignore），

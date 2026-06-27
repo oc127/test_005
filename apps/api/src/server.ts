@@ -1,29 +1,39 @@
+import { randomUUID } from "node:crypto";
 import Fastify from "fastify";
 import cors from "@fastify/cors";
 import { z } from "zod";
 import { prisma } from "@tsukuru/db";
 import { env } from "./env.js";
 import { generateApp } from "./generator.js";
+import { pickDemo } from "./demo/index.js";
 
 const app = Fastify({ logger: true });
 
 await app.register(cors, { origin: true });
 
-// 健康检查
-app.get("/health", async () => ({ ok: true, service: "tsukuru-api", model: env.model }));
+// DB が使えるか（マイグレーション/接続失敗時はデモが止まらないよう永続化を任意化）
+let dbReady = false;
+prisma
+  .$connect()
+  .then(() => {
+    dbReady = true;
+    app.log.info("database connected");
+  })
+  .catch((err: unknown) => app.log.warn({ err }, "DB に接続できません。永続化なしで継続します。"));
+
+app.get("/health", async () => ({
+  ok: true,
+  service: "tsukuru-api",
+  mode: env.demo ? "demo" : "live",
+  model: env.model,
+  db: dbReady,
+}));
 
 const generateBody = z.object({
   prompt: z.string().min(1, "プロンプトを入力してください").max(4000),
   projectId: z.string().optional(),
 });
 
-/**
- * 主链路：対話 → 生成 → 永続化 → 返却
- * 1. （必要なら）匿名 User と Project を用意
- * 2. Generation を pending で記録
- * 3. Claude で生成
- * 4. 成否を Generation / Project に反映して返す
- */
 app.post("/generate", async (request, reply) => {
   const parsed = generateBody.safeParse(request.body);
   if (!parsed.success) {
@@ -31,53 +41,67 @@ app.post("/generate", async (request, reply) => {
   }
   const { prompt } = parsed.data;
 
-  // 第一迭代：匿名ユーザーで進める（認証は後続イテレーション）
+  // --- 永続化（ベストエフォート：DB が無くても生成は動く） ---
   let projectId = parsed.data.projectId;
-  if (!projectId) {
-    const project = await prisma.project.create({ data: {} });
-    projectId = project.id;
+  if (dbReady && !projectId) {
+    try {
+      projectId = (await prisma.project.create({ data: {} })).id;
+    } catch (err) {
+      app.log.warn({ err }, "project 作成に失敗（永続化スキップ）");
+    }
+  }
+  projectId ??= `local-${randomUUID()}`;
+
+  let generationId = `local-${randomUUID()}`;
+  if (dbReady && !projectId.startsWith("local-")) {
+    try {
+      generationId = (await prisma.generation.create({ data: { prompt, projectId, status: "pending" } })).id;
+    } catch (err) {
+      app.log.warn({ err }, "generation 作成に失敗（永続化スキップ）");
+    }
   }
 
-  const generation = await prisma.generation.create({
-    data: { prompt, projectId, status: "pending" },
-  });
-
+  // --- 生成 ---
   try {
-    const result = await generateApp(prompt);
-    await prisma.generation.update({
-      where: { id: generation.id },
-      data: {
-        status: "succeeded",
-        html: result.html,
-        model: result.model,
-        latencyMs: result.latencyMs,
-      },
-    });
-    await prisma.project.update({
-      where: { id: projectId },
-      data: { latestHtml: result.html },
-    });
+    const startedAt = Date.now();
+    let html: string;
+    let model: string;
 
-    return {
-      generationId: generation.id,
-      projectId,
-      html: result.html,
-      model: result.model,
-      latencyMs: result.latencyMs,
-    };
+    if (env.demo) {
+      const picked = pickDemo(prompt);
+      html = picked.html;
+      model = `demo:${picked.label}`;
+    } else {
+      const result = await generateApp(prompt);
+      html = result.html;
+      model = result.model;
+    }
+    const latencyMs = Date.now() - startedAt;
+
+    if (dbReady && !generationId.startsWith("local-")) {
+      await prisma.generation
+        .update({ where: { id: generationId }, data: { status: "succeeded", html, model, latencyMs } })
+        .catch((err: unknown) => app.log.warn({ err }, "generation 更新失敗"));
+      await prisma.project
+        .update({ where: { id: projectId }, data: { latestHtml: html } })
+        .catch((err: unknown) => app.log.warn({ err }, "project 更新失敗"));
+    }
+
+    return { generationId, projectId, html, model, latencyMs, demo: env.demo };
   } catch (err) {
     const messageText = err instanceof Error ? err.message : String(err);
     app.log.error({ err }, "生成に失敗しました");
-    await prisma.generation.update({
-      where: { id: generation.id },
-      data: { status: "failed", error: messageText },
-    });
+    if (dbReady && !generationId.startsWith("local-")) {
+      await prisma.generation
+        .update({ where: { id: generationId }, data: { status: "failed", error: messageText } })
+        .catch(() => undefined);
+    }
     return reply.status(502).send({ error: "生成に失敗しました", detail: messageText, projectId });
   }
 });
 
-// 一个项目的生成历史（埋点/迭代用）
-app.get("/projects/:id/generations", async (request) => {
+app.get("/projects/:id/generations", async (request, reply) => {
+  if (!dbReady) return reply.status(503).send({ error: "履歴は DB 接続時のみ利用できます" });
   const { id } = request.params as { id: string };
   return prisma.generation.findMany({
     where: { projectId: id },
@@ -88,7 +112,7 @@ app.get("/projects/:id/generations", async (request) => {
 
 app
   .listen({ port: env.port, host: "0.0.0.0" })
-  .then(() => app.log.info(`Tsukuru API listening on :${env.port}`))
+  .then(() => app.log.info(`Tsukuru API listening on :${env.port} (mode=${env.demo ? "demo" : "live"})`))
   .catch((err) => {
     app.log.error(err);
     process.exit(1);

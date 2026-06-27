@@ -13,7 +13,7 @@ export function App() {
   const [projectId, setProjectId] = useState<string | undefined>();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [meta, setMeta] = useState<{ model: string; latencyMs: number } | null>(null);
+  const [meta, setMeta] = useState<{ model: string; latencyMs: number; demo?: boolean } | null>(null);
 
   async function onGenerate() {
     if (!prompt.trim() || loading) return;
@@ -23,7 +23,7 @@ export function App() {
       const res = await generate(prompt, projectId);
       setHtml(res.html);
       setProjectId(res.projectId);
-      setMeta({ model: res.model, latencyMs: res.latencyMs });
+      setMeta({ model: res.model, latencyMs: res.latencyMs, demo: res.demo });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -46,6 +46,12 @@ export function App() {
           <h1>Tsukuru<span>作る</span></h1>
           <p className="tagline">日本語で話すだけで、アプリができる。</p>
         </header>
+
+        {meta?.demo && (
+          <div className="demo-note">
+            🧪 デモモード：サンプルを表示中。<code>ANTHROPIC_API_KEY</code> 設定で AI が実生成します。
+          </div>
+        )}
 
         <label className="field-label" htmlFor="prompt">
           どんなアプリをつくりますか？
@@ -82,8 +88,15 @@ export function App() {
       </aside>
 
       <main className="preview">
+        {/* allow-same-origin: 生成アプリが localStorage 等を使えるように（プレビュー用途）。
+            将来的には別オリジンに隔離してより厳格にサンドボックス化する想定。 */}
         {html ? (
-          <iframe className="preview-frame" title="プレビュー" srcDoc={html} sandbox="allow-scripts allow-forms" />
+          <iframe
+            className="preview-frame"
+            title="プレビュー"
+            srcDoc={html}
+            sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups"
+          />
         ) : (
           <div className="empty">
             <div className="empty-inner">

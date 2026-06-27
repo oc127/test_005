@@ -6,6 +6,7 @@ export interface GenerateResponse {
   html: string;
   model: string;
   latencyMs: number;
+  demo?: boolean;
 }
 
 export async function generate(prompt: string, projectId?: string): Promise<GenerateResponse> {

@@ -1,0 +1,31 @@
+{
+  "name": "tsukuru",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Tsukuru — 日本本土化的对话式 AI 全栈应用生成平台 (Japan-localized conversational AI full-stack app builder)",
+  "packageManager": "pnpm@10.33.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "pnpm --parallel -r dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "pnpm -r lint",
+    "db:engines": "pnpm --filter @tsukuru/db engines",
+    "db:generate": "pnpm --filter @tsukuru/db generate",
+    "db:push": "pnpm --filter @tsukuru/db push",
+    "db:setup": "pnpm db:engines && pnpm db:generate && pnpm db:push",
+    "db:up": "docker compose up -d db",
+    "db:down": "docker compose down"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3"
+  },
+  "pnpm": {
+    "//": "Prisma の postinstall はこの環境のプロキシ越しエンジンDLで失敗するため許可しない。エンジンは pnpm db:engines (curl) で取得し env 経由で参照する。",
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
+  }
+}

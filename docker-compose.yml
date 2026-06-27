@@ -1,0 +1,21 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: tsukuru-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: tsukuru
+      POSTGRES_PASSWORD: tsukuru
+      POSTGRES_DB: tsukuru
+    ports:
+      - "5432:5432"
+    volumes:
+      - tsukuru_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U tsukuru"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  tsukuru_pgdata:

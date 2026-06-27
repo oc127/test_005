@@ -1,0 +1,64 @@
+// Tsukuru — Prisma schema (v0)
+// 第一迭代只建打通主链路所需的最小模型：User / Project / Generation。
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/// 用户。第一迭代先用匿名/占位用户，认证后续迭代接入。
+model User {
+  id        String    @id @default(cuid())
+  email     String?   @unique
+  name      String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  projects  Project[]
+
+  @@map("users")
+}
+
+/// 一个生成出来的应用项目。
+model Project {
+  id          String       @id @default(cuid())
+  title       String       @default("無題のアプリ") // 「无标题应用」
+  // 当前最新产物（单文件 HTML），方便预览直接读取
+  latestHtml  String?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  owner       User?        @relation(fields: [ownerId], references: [id])
+  ownerId     String?
+  generations Generation[]
+
+  @@index([ownerId])
+  @@map("projects")
+}
+
+enum GenerationStatus {
+  pending
+  succeeded
+  failed
+}
+
+/// 一次生成请求与其产物。用于迭代历史 + 后续埋点分析（判断垂直方向）。
+model Generation {
+  id        String           @id @default(cuid())
+  prompt    String // 用户的自然语言需求（日语）
+  status    GenerationStatus @default(pending)
+  model     String? // 实际使用的模型 id
+  html      String? // 生成的单文件应用产物
+  error     String?
+  // 埋点用：耗时与 token 粗粒度统计
+  latencyMs Int?
+  createdAt DateTime         @default(now())
+  project   Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  projectId String
+
+  @@index([projectId])
+  @@index([status])
+  @@map("generations")
+}
